@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InkCraft - 사진 라인아트 변환기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --ink-surface: #ffffff;
+            --ink-bg: #f4f6f9;
+            --ink-border: #e2e8f0;
+            --ink-accent: #18181b;
+        }
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background-color: var(--ink-bg);
+            color: #18181b;
+        }
+        /* PNG 투명 배경 확인용 격자 */
+        .alpha-grid {
+            background-color: #ffffff;
+            background-image:
+                linear-gradient(45deg, #eef2f6 25%, transparent 25%),
+                linear-gradient(-45deg, #eef2f6 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #eef2f6 75%),
+                linear-gradient(-45deg, transparent 75%, #eef2f6 75%);
+            background-size: 18px 18px;
+            background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+        }
+        /* 깔끔한 범위 슬라이더 */
+        input[type="range"].tactile-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: #e4e4e7;
+            outline: none;
+        }
+        input[type="range"].tactile-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #18181b;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+            transition: transform 0.12s ease, background-color 0.12s ease;
+        }
+        input[type="range"].tactile-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+            background: #09090b;
+        }
+        input[type="range"].tactile-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #18181b;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 상단 바: 제목, 새 사진, 샘플 불러오기 -->
+    <header class="bg-white border-b border-zinc-200/90 sticky top-0 z-20">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center">
+                    <i data-lucide="feather" class="w-4 h-4"></i>
+                </span>
+                <span class="font-bold text-base tracking-tight text-zinc-900">InkCraft</span>
+                <span class="hidden sm:inline-block text-xs text-zinc-500 border-l border-zinc-200 pl-2.5">사진 라인아트 변환기</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btnSample" type="button" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition flex items-center gap-1.5">
+                    <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                    <span>샘플 사진</span>
+                </button>
+                <label for="photoInput" class="px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-lg transition cursor-pointer flex items-center gap-1.5">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                    <span>사진 선택</span>
+                </label>
+                <input id="photoInput" type="file" accept="image/*" class="hidden">
+            </div>
+        </div>
+    </header>
+
+    <!-- 상태 메시지 배너 -->
+    <div id="statusToast" class="fixed bottom-5 right-5 z-50 hidden">
+        <div class="bg-zinc-900 text-white text-xs sm:text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span id="statusToastText">완료되었습니다.</span>
+        </div>
+    </div>
+
+    <!-- 메인 2컬럼 워크스페이스 -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            <!-- 좌측(7칸): 미리보기 및 원본 비교 영역 -->
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden">
+                <!-- 뷰어 상단 바 -->
+                <div class="px-4 py-3 border-b border-zinc-100 flex flex-wrap items-center justify-between gap-2">
+                    <div class="inline-flex bg-zinc-100 p-0.5 rounded-lg">
+                        <button id="btnCompare" type="button" class="view-tab px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-zinc-900 shadow-2xs transition">
+                            비교 슬라이더
+                        </button>
+                        <button id="btnResultOnly" type="button" class="view-tab px-2.5 py-1 text-xs font-semibold rounded-md text-zinc-600 hover:text-zinc-900 transition">
+                            라인아트만 보기
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 text-xs text-zinc-500">
+                        <span id="metaInfo" class="font-mono">사진을 불러오세요</span>
+                        <button id="btnResetPhoto" type="button" class="hidden text-zinc-500 hover:text-red-600 font-medium flex items-center gap-1 transition">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                            <span>지우기</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 캔버스 / 드롭 영역 -->
+                <div id="dropArea" class="relative min-h-[380px] sm:min-h-[480px] flex items-center justify-center p-4 bg-zinc-50/60 select-none">
+                    <!-- 사진이 없을 때 -->
+                    <div id="emptyPrompt" class="text-center max-w-xs py-8">
+                        <div class="w-12 h-12 rounded-2xl bg-white border border-zinc-200 text-zinc-700 flex items-center justify-center mx-auto mb-3 shadow-2xs">
+                            <i data-lucide="file-image" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-semibold text-zinc-800 mb-1">여기에 사진을 놓거나 선택하세요</p>
+                        <p class="text-xs text-zinc-500 mb-4">인물, 반려동물, 건물, 사물 사진 모두 브라우저에서 바로 변환됩니다.</p>
+                        <div class="flex items-center justify-center gap-2">
+                            <label for="photoInput" class="px-3.5 py-2 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg cursor-pointer transition">
+                                사진 올리기
+                            </label>
+                            <button id="btnSampleInline" type="button" class="px-3.5 py-2 text-xs font-semibold bg-white hover:bg-zinc-100 text-zinc-700 border border-zinc-200 rounded-lg transition">
+                                샘플로 보기
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 사진이 있을 때: 비교 / 단독 뷰 -->
+                    <div id="stageWrapper" class="hidden relative max-w-full max-h-[62vh] rounded-xl overflow-hidden shadow-sm border border-zinc-200/80 alpha-grid">
+                        <canvas id="resultCanvas" class="block max-w-full max-h-[62vh] w-auto h-auto"></canvas>
+
+                        <!-- 원본 비교 오버레이 -->
+                        <div id="compareOverlay" class="absolute inset-0 overflow-hidden" style="width: 50%;">
+                            <canvas id="originalCanvas" class="block max-w-none h-full"></canvas>
+                        </div>
+
+                        <!-- 비교 핸들 -->
+                        <div id="compareHandle" class="absolute top-0 bottom-0 w-0.5 bg-zinc-900/80 cursor-ew-resize" style="left: 50%;">
+                            <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-white text-zinc-900 border border-zinc-300 shadow-md flex items-center justify-center">
+                                <i data-lucide="move-horizontal" class="w-3.5 h-3.5"></i>
+                            </div>
+                        </div>
+
+                        <span id="badgeOrig" class="absolute top-2.5 left-2.5 px-2 py-0.5 text-[11px] font-medium rounded-md bg-zinc-900/75 text-white pointer-events-none">원본</span>
+                        <span id="badgeLine" class="absolute top-2.5 right-2.5 px-2 py-0.5 text-[11px] font-medium rounded-md bg-white/90 text-zinc-900 border border-zinc-200/80 pointer-events-none">라인아트</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 우측(5칸): 스타일, 조절 슬라이더, 내보내기 -->
+            <aside class="lg:col-span-5 flex flex-col gap-4">
+
+                <!-- 스타일 선택 및 조절 카드 -->
+                <div class="bg-white rounded-2xl border border-zinc-200/90 shadow-xs p-5 flex flex-col gap-5">
+
+                    <!-- 1. 라인아트 스타일 -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2.5">
+                            <span class="text-xs font-bold uppercase tracking-wider text-zinc-500">라인아트 스타일</span>
+                            <button id="btnResetValues" type="button" class="text-xs font-medium text-zinc-500 hover:text-zinc-900 flex items-center gap-1 transition">
+                                <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                                <span>값 초기화</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" data-style="ink" class="style-card active p-2.5 rounded-xl border-2 border-zinc-900 bg-zinc-50 text-left transition">
+                                <div class="text-xs font-bold text-zinc-900">깔끔한 잉크 선화</div>
+                                <div class="text-[11px] text-zinc-500 mt-0.5 leading-snug">또렷한 펜 윤곽과 미세 디테일</div>
+                            </button>
+
+                            <button type="button" data-style="monoline" class="style-card p-2.5 rounded-xl border border-zinc-200 hover:border-zinc-300 bg-white text-left transition">
+                                <div class="text-xs font-bold text-zinc-900">부드러운 모노라인</div>
+                                <div class="text-[11px] text-zinc-500 mt-0.5 leading-snug">정돈된 단일 두께 심플 선화</div>
+                            </button>
+
+                            <button type="button" data-style="colored" class="style-card p-2.5 rounded-xl border border-zinc-200 hover:border-zinc-300 bg-white text-left transition">
+                                <div class="text-xs font-bold text-zinc-900">컬러 라인아트</div>
+                                <div class="text-[11px] text-zinc-500 mt-0.5 leading-snug">원본 색감을 살린 채색 선화</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <hr class="border-zinc-100">
+
+                    <!-- 2. 슬라이더 3종 -->
+                    <div class="flex flex-col gap-4">
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1.5">
+                                <label for="sliderWeight" class="text-zinc-700">선 굵기</label>
+                                <span id="labelWeight" class="font-mono text-zinc-900">1.5</span>
+                            </div>
+                            <input id="sliderWeight" type="range" min="0.6" max="4.0" step="0.1" value="1.5" class="tactile-slider">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1.5">
+                                <label for="sliderDetail" class="text-zinc-700">디테일 · 노이즈 정리</label>
+                                <span id="labelDetail" class="font-mono text-zinc-900">55%</span>
+                            </div>
+                            <input id="sliderDetail" type="range" min="10" max="95" step="1" value="55" class="tactile-slider">
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1.5">
+                                <label for="sliderDarkness" class="text-zinc-700">선 진하기</label>
+                                <span id="labelDarkness" class="font-mono text-zinc-900">65%</span>
+                            </div>
+                            <input id="sliderDarkness" type="range" min="15" max="100" step="1" value="65" class="tactile-slider">
+                        </div>
+                    </div>
+
+                    <hr class="border-zinc-100">
+
+                    <!-- 3. 배경 투명화 -->
+                    <label class="flex items-center justify-between gap-3 cursor-pointer">
+                        <div>
+                            <div class="text-xs font-bold text-zinc-800">배경 투명화 (PNG 저장용)</div>
+                            <div class="text-[11px] text-zinc-500">흰 배경을 없애고 선만 투명하게 남깁니다.</div>
+                        </div>
+                        <input id="toggleTransparent" type="checkbox" class="sr-only peer">
+                        <div class="w-10 h-6 bg-zinc-200 rounded-full peer peer-checked:bg-zinc-900 relative transition after:content-[''] after:absolute after:top-1 after:left-1 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition peer-checked:translate-x-4"></div>
+                    </label>
+                </div>
+
+                <!-- 4. 즉시 다운로드 카드 -->
+                <div class="bg-white rounded-2xl border border-zinc-200/90 shadow-xs p-5 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between mb-0.5">
+                        <span class="text-xs font-bold text-zinc-700">원본 해상도 내보내기</span>
+                        <span id="exportHint" class="text-[11px] text-zinc-400">PNG / JPG</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button id="btnSavePng" type="button" disabled class="py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-200 disabled:text-zinc-400 disabled:cursor-not-allowed transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>PNG 저장</span>
+                        </button>
+                        <button id="btnSaveJpg" type="button" disabled class="py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-semibold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-400 disabled:cursor-not-allowed border border-zinc-200/80 transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>JPG 저장</span>
+                        </button>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+    </main>
+
+    <!-- 전체 해상도 저장용 숨김 캔버스 -->
+    <canvas id="fullSourceCanvas" class="hidden"></canvas>
+    <canvas id="fullExportCanvas" class="hidden"></canvas>
+
+    <script>
+        lucide.createIcons();
+
+        /**
+         * InkCraft 이미지 처리 엔진
+         * 1) 에지 보존 스무딩(Bilateral-like guided smoothing)으로 피부·배경의 자글자글한 노이즈를 줄이면서
+         *    눈·코·입·머리카락·사물 경계의 선명도는 유지합니다.
+         * 2) 멀티스케일 그라디언트(Sobel + Scharr 혼합)와 도그(DoG) 응답을 결합해
+         *    안티앨리어싱된 부드러운 선 농도(0~1)를 계산합니다.
+         */
+        const state = {
+            loaded: false,
+            baseName: 'lineart',
+            style: 'ink',       // 'ink' | 'monoline' | 'colored'
+            view: 'compare',    // 'compare' | 'result'
+            weight: 1.5,        // 선 굵기 (0.6 ~ 4.0)
+            detail: 55,         // 디테일 · 노이즈 정리 (10 ~ 95: 높을수록 디테일 살림, 낮을수록 노이즈 크게 정리)
+            darkness: 65,       // 선 진하기 (15 ~ 100)
+            transparent: false,
+            splitPos: 0.5,
+            dragging: false
+        };
+
+        const ui = {
+            photoInput: document.getElementById('photoInput'),
+            btnSample: document.getElementById('btnSample'),
+            btnSampleInline: document.getElementById('btnSampleInline'),
+            btnResetPhoto: document.getElementById('btnResetPhoto'),
+            btnResetValues: document.getElementById('btnResetValues'),
+            btnCompare: document.getElementById('btnCompare'),
+            btnResultOnly: document.getElementById('btnResultOnly'),
+            dropArea: document.getElementById('dropArea'),
+            emptyPrompt: document.getElementById('emptyPrompt'),
+            stageWrapper: document.getElementById('stageWrapper'),
+            metaInfo: document.getElementById('metaInfo'),
+            originalCanvas: document.getElementById('originalCanvas'),
+            resultCanvas: document.getElementById('resultCanvas'),
+            fullSourceCanvas: document.getElementById('fullSourceCanvas'),
+            fullExportCanvas: document.getElementById('fullExportCanvas'),
+            compareOverlay: document.getElementById('compareOverlay'),
+            compareHandle: document.getElementById('compareHandle'),
+            badgeOrig: document.getElementById('badgeOrig'),
+            badgeLine: document.getElementById('badgeLine'),
+            styleCards: document.querySelectorAll('.style-card'),
+            sliderWeight: document.getElementById('sliderWeight'),
+            sliderDetail: document.getElementById('sliderDetail'),
+            sliderDarkness: document.getElementById('sliderDarkness'),
+            labelWeight: document.getElementById('labelWeight'),
+            labelDetail: document.getElementById('labelDetail'),
+            labelDarkness: document.getElementById('labelDarkness'),
+            toggleTransparent: document.getElementById('toggleTransparent'),
+            btnSavePng: document.getElementById('btnSavePng'),
+            btnSaveJpg: document.getElementById('btnSaveJpg'),
+            statusToast: document.getElementById('statusToast'),
+            statusToastText: document.getElementById('statusToastText')
+        };
+
+        let toastTimeout = null;
+        function notify(message) {
+            ui.statusToastText.textContent = message;
+            ui.statusToast.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                ui.statusToast.classList.add('hidden');
+            }, 2400);
+        }
+
+        function clamp01(v) {
+            return v < 0 ? 0 : v > 1 ? 1 : v;
+        }
+
+        function smoothstep(edge0, edge1, x) {
+            const t = clamp01((x - edge0) / (edge1 - edge0));
+            return t * t * (3 - 2 * t);
+        }
+
+        /**
+         * 1D 가우시안 커널 생성
+         */
+        function makeGaussian1D(sigma) {
+            if (sigma <= 0.15) return new Float32Array([1]);
+            const r = Math.max(1, Math.ceil(sigma * 2.2));
+            const k = new Float32Array(r * 2 + 1);
+            const denom = 2 * sigma * sigma;
+            let sum = 0;
+            for (let i = -r; i <= r; i++) {
+                const v = Math.exp(-(i * i) / denom);
+                k[i + r] = v;
+                sum += v;
+            }
+            for (let i = 0; i < k.length; i++) k[i] /= sum;
+            return k;
+        }
+
+        /**
+         * 빠른 분리형 가우시안 블러
+         */
+        function blur1DSeparable(src, w, h, sigma) {
+            if (sigma <= 0.15) return new Float32Array(src);
+            const kernel = makeGaussian1D(sigma);
+            const r = (kernel.length - 1) >> 1;
+            const tmp = new Float32Array(w * h);
+            const dst = new Float32Array(w * h);
+
+            for (let y = 0; y < h; y++) {
+                const row = y * w;
+                for (let x = 0; x < w; x++) {
+                    let acc = 0;
+                    for (let i = -r; i <= r; i++) {
+                        const sx = Math.min(w - 1, Math.max(0, x + i));
+                        acc += src[row + sx] * kernel[i + r];
+                    }
+                    tmp[row + x] = acc;
+                }
+            }
+
+            for (let x = 0; x < w; x++) {
+                for (let y = 0; y < h; y++) {
+                    let acc = 0;
+                    for (let i = -r; i <= r; i++) {
+                        const sy = Math.min(h - 1, Math.max(0, y + i));
+                        acc += tmp[sy * w + x] * kernel[i + r];
+                    }
+                    dst[y * w + x] = acc;
+                }
+            }
+            return dst;
+        }
+
+        /**
+         * 에지 보존 스무딩 (Range-weighted local smoothing)
+         * 주변 픽셀과의 밝기 차이가 크면(실제 윤곽선) 섞지 않고,
+         * 밝기 차이가 작으면(피부·하늘·벽면 노이즈) 부드럽게 정리합니다.
+         */
+        function edgePreservingSmooth(gray, w, h, spatialSigma, rangeSigma) {
+            const coarse = blur1DSeparable(gray, w, h, spatialSigma);
+            const out = new Float32Array(w * h);
+            const invTwoRangeSq = -0.5 / (rangeSigma * rangeSigma);
+
+            for (let y = 0; y < h; y++) {
+                const row = y * w;
+                const y0 = Math.max(0, y - 1);
+                const y1 = Math.min(h - 1, y + 1);
+                for (let x = 0; x < w; x++) {
+                    const x0 = Math.max(0, x - 1);
+                    const x1 = Math.min(w - 1, x + 1);
+                    const center = gray[row + x];
+
+                    let num = 0;
+                    let den = 0;
+
+                    // 3x3 국소 에지 가중 평균 + 거친 스무딩 블렌딩
+                    for (let ny = y0; ny <= y1; ny++) {
+                        const nrow = ny * w;
+                        for (let nx = x0; nx <= x1; nx++) {
+                            const val = gray[nrow + nx];
+                            const diff = val - center;
+                            const wRange = Math.exp(diff * diff * invTwoRangeSq);
+                            const wSpace = (nx === x || ny === y) ? 0.75 : 0.5;
+                            const weight = wRange * wSpace;
+                            num += val * weight;
+                            den += weight;
+                        }
+                    }
+
+                    const localClean = den > 0 ? num / den : center;
+                    // 큰 밝기 변화가 있는 경계에서는 거친 블러 섞음 비율을 낮춰 선 뭉개짐 방지
+                    const localEdgeDiff = Math.abs(coarse[row + x] - localClean);
+                    const edgeFactor = Math.exp((localEdgeDiff * localEdgeDiff) * invTwoRangeSq);
+                    out[row + x] = localClean * (1 - edgeFactor * 0.45) + coarse[row + x] * (edgeFactor * 0.45);
+                }
+            }
+            return out;
+        }
+
+        /**
+         * 그라디언트 크기 계산 (Scharr 커널로 회전 대칭성 및 부드러운 선 품질 확보)
+         */
+        function computeGradientMag(buf, w, h) {
+            const mag = new Float32Array(w * h);
+            for (let y = 1; y < h - 1; y++) {
+                const r0 = (y - 1) * w;
+                const r1 = y * w;
+                const r2 = (y + 1) * w;
+                for (let x = 1; x < w - 1; x++) {
+                    const a = buf[r0 + x - 1];
+                    const b = buf[r0 + x];
+                    const c = buf[r0 + x + 1];
+                    const d = buf[r1 + x - 1];
+                    const f = buf[r1 + x + 1];
+                    const g = buf[r2 + x - 1];
+                    const hVal = buf[r2 + x];
+                    const i = buf[r2 + x + 1];
+
+                    // Scharr 커널: 3, 10, 3 가중치
+                    const gx = (3 * c + 10 * f + 3 * i) - (3 * a + 10 * d + 3 * g);
+                    const gy = (3 * g + 10 * hVal + 3 * i) - (3 * a + 10 * b + 3 * c);
+                    mag[r1 + x] = Math.sqrt(gx * gx + gy * gy) / 16.0;
+                }
+            }
+            return mag;
+        }
+
+        /**
+         * 라인아트 렌더링 핵심 함수
+         */
+        function processToCanvas(srcCanvas, dstCanvas) {
+            const w = srcCanvas.width;
+            const h = srcCanvas.height;
+            if (!w || !h) return;
+
+            dstCanvas.width = w;
+            dstCanvas.height = h;
+
+            const sCtx = srcCanvas.getContext('2d');
+            const dCtx = dstCanvas.getContext('2d');
+            const srcData = sCtx.getImageData(0, 0, w, h).data;
+            const count = w * h;
+
+            // 1. 지각적 휘도 채널 추출 (0 ~ 255)
+            const lum = new Float32Array(count);
+            for (let p = 0, i = 0; p < count; p++, i += 4) {
+                lum[p] = 0.2126 * srcData[i] + 0.7152 * srcData[i + 1] + 0.0722 * srcData[i + 2];
+            }
+
+            // 2. 디테일·노이즈 정리 슬라이더 매핑
+            // detail이 낮을수록 노이즈 제거 범위가 넓어지고, 높을수록 세밀한 선을 남김
+            const detailRatio = state.detail / 100; // 0.10 ~ 0.95
+            const rangeSigma = 14 + (1 - detailRatio) * 34;   // 14 ~ 48
+            const spatialSigma = 0.8 + (1 - detailRatio) * 1.8; // 0.8 ~ 2.6
+
+            const smoothLum = edgePreservingSmooth(lum, w, h, spatialSigma, rangeSigma);
+
+            // 3. 스타일별 선 강도(inkAlpha: 0.0 ~ 1.0) 계산
+            const inkAlpha = new Float32Array(count);
+            const darknessFactor = state.darkness / 100; // 0.15 ~ 1.0
+            const weightScale = Math.max(0.4, state.weight / 1.5);
+
+            // 임계값은 detail이 높을수록 낮아져 더 많은 세밀한 선을 잡음
+            const baseThreshold = 26 - detailRatio * 15; // 약 11 ~ 24.5
+
+            if (state.style === 'monoline') {
+                // 부드러운 모노라인: 균일하고 정돈된 선 위주, 잔선 억제
+                const monoBlur = blur1DSeparable(smoothLum, w, h, 0.7 * weightScale);
+                const grad = computeGradientMag(monoBlur, w, h);
+                const thresh = baseThreshold * 1.15;
+                const span = 18;
+
+                for (let p = 0; p < count; p++) {
+                    const raw = smoothstep(thresh, thresh + span, grad[p]);
+                    inkAlpha[p] = clamp01(raw * (0.45 + darknessFactor * 0.75));
+                }
+            } else if (state.style === 'colored') {
+                // 컬러 라인아트: 섬세·중간 스케일 결합 + 원본 채색과 조화
+                const fine = computeGradientMag(smoothLum, w, h);
+                const midBlur = blur1DSeparable(smoothLum, w, h, 0.9 * weightScale);
+                const mid = computeGradientMag(midBlur, w, h);
+                const thresh = baseThreshold * 0.92;
+                const span = 22;
+
+                for (let p = 0; p < count; p++) {
+                    const combined = fine[p] * 0.55 + mid[p] * 0.65;
+                    const raw = smoothstep(thresh, thresh + span, combined);
+                    inkAlpha[p] = clamp01(raw * (0.4 + darknessFactor * 0.75));
+                }
+            } else {
+                // 깔끔한 잉크 선화 (기본): DoG + Scharr 그라디언트 결합으로 깔끔한 펜선 구현
+                const s1 = 0.55 * weightScale;
+                const s2 = 1.45 * weightScale;
+                const g1 = blur1DSeparable(smoothLum, w, h, s1);
+                const g2 = blur1DSeparable(smoothLum, w, h, s2);
+                const grad = computeGradientMag(g1, w, h);
+
+                const thresh = baseThreshold;
+                const span = 20;
+
+                for (let p = 0; p < count; p++) {
+                    // 어두운 쪽 경계(g2 - g1 > 0)와 기울기 크기를 함께 반영
+                    const dog = Math.max(0, (g2[p] - g1[p]) * 1.6);
+                    const signal = grad[p] * 0.72 + dog * 0.55;
+                    const raw = smoothstep(thresh, thresh + span, signal);
+                    inkAlpha[p] = clamp01(raw * (0.45 + darknessFactor * 0.8));
+                }
+            }
+
+            // 4. 선택적 선 굵기 확장(dilation) - weight > 1.5 일 때 부드럽게 선 두께 보강
+            let finalAlpha = inkAlpha;
+            if (state.weight > 1.6) {
+                const dilateRadius = Math.min(2, Math.floor((state.weight - 1.2) * 0.8));
+                if (dilateRadius >= 1) {
+                    const dilated = new Float32Array(count);
+                    for (let y = 0; y < h; y++) {
+                        const yMin = Math.max(0, y - dilateRadius);
+                        const yMax = Math.min(h - 1, y + dilateRadius);
+                        for (let x = 0; x < w; x++) {
+                            const xMin = Math.max(0, x - dilateRadius);
+                            const xMax = Math.min(w - 1, x + dilateRadius);
+                            let maxVal = inkAlpha[y * w + x];
+                            for (let ny = yMin; ny <= yMax; ny++) {
+                                const nRow = ny * w;
+                                for (let nx = xMin; nx <= xMax; nx++) {
+                                    const dist = Math.hypot(nx - x, ny - y);
+                                    if (dist <= dilateRadius + 0.25) {
+                                        const falloff = 1 - (dist / (dilateRadius + 0.5)) * 0.25;
+                                        const v = inkAlpha[nRow + nx] * falloff;
+                                        if (v > maxVal) maxVal = v;
+                                    }
+                                }
+                            }
+                            dilated[y * w + x] = maxVal;
+                        }
+                    }
+                    finalAlpha = dilated;
+                }
+            }
+
+            // 5. 최종 픽셀 합성
+            const outImg = dCtx.createImageData(w, h);
+            const out = outImg.data;
+
+            // 컬러 라인아트용 부드러운 파스텔 채색 버퍼 (원본 색상을 은은하게 낮춰 선이 돋보이게 함)
+            const tintR = new Float32Array(count);
+            const tintG = new Float32Array(count);
+            const tintB = new Float32Array(count);
+            if (state.style === 'colored') {
+                for (let p = 0, i = 0; p < count; p++, i += 4) {
+                    tintR[p] = srcData[i];
+                    tintG[p] = srcData[i + 1];
+                    tintB[p] = srcData[i + 2];
+                }
+                const cR = blur1DSeparable(tintR, w, h, 2.2);
+                const cG = blur1DSeparable(tintG, w, h, 2.2);
+                const cB = blur1DSeparable(tintB, w, h, 2.2);
+                for (let p = 0; p < count; p++) {
+                    // 밝고 부드러운 채색 배경 만들기 (원본 색 65% + 흰색 35%)
+                    tintR[p] = cR[p] * 0.65 + 255 * 0.35;
+                    tintG[p] = cG[p] * 0.65 + 255 * 0.35;
+                    tintB[p] = cB[p] * 0.65 + 255 * 0.35;
+                }
+            }
+
+            for (let p = 0, i = 0; p < count; p++, i += 4) {
+                const a = finalAlpha[p];
+
+                if (state.style === 'colored') {
+                    // 선은 짙은 차콜/브라운 계열, 배경은 은은한 컬러 톤
+                    const strokeR = 24, strokeG = 24, strokeB = 28;
+                    if (state.transparent) {
+                        out[i] = strokeR;
+                        out[i + 1] = strokeG;
+                        out[i + 2] = strokeB;
+                        out[i + 3] = Math.round(a * 255);
+                    } else {
+                        const inv = 1 - a;
+                        out[i] = Math.round(strokeR * a + tintR[p] * inv);
+                        out[i + 1] = Math.round(strokeG * a + tintG[p] * inv);
+                        out[i + 2] = Math.round(strokeB * a + tintB[p] * inv);
+                        out[i + 3] = 255;
+                    }
+                } else {
+                    // 깔끔한 잉크 선화 / 부드러운 모노라인: 선은 짙은 먹색(#18181b), 배경은 순백(#ffffff)
+                    const inkVal = 24;
+                    if (state.transparent) {
+                        out[i] = inkVal;
+                        out[i + 1] = inkVal;
+                        out[i + 2] = 27;
+                        out[i + 3] = Math.round(a * 255);
+                    } else {
+                        const bgVal = 255;
+                        const pixelVal = Math.round(inkVal * a + bgVal * (1 - a));
+                        out[i] = pixelVal;
+                        out[i + 1] = pixelVal;
+                        out[i + 2] = pixelVal;
+                        out[i + 3] = 255;
+                    }
+                }
+            }
+
+            dCtx.putImageData(outImg, 0, 0);
+        }
+
+        // 미리보기 업데이트 스케줄러
+        let rafId = null;
+        function updatePreview() {
+            if (!state.loaded) return;
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+                processToCanvas(ui.originalCanvas, ui.resultCanvas);
+                syncCompareOverlay();
+            });
+        }
+
+        // 비교 슬라이더 크기 및 위치 정렬
+        function syncCompareOverlay() {
+            if (!state.loaded) return;
+            const isCompare = state.view === 'compare';
+            ui.compareOverlay.classList.toggle('hidden', !isCompare);
+            ui.compareHandle.classList.toggle('hidden', !isCompare);
+            ui.badgeOrig.classList.toggle('hidden', !isCompare);
+            ui.badgeLine.classList.toggle('hidden', !isCompare);
+
+            if (!isCompare) return;
+
+            const rect = ui.resultCanvas.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                ui.originalCanvas.style.width = `${rect.width}px`;
+                ui.originalCanvas.style.height = `${rect.height}px`;
+            }
+            const pct = `${state.splitPos * 100}%`;
+            ui.compareOverlay.style.width = pct;
+            ui.compareHandle.style.left = pct;
+        }
+
+        // 이미지 로드 공통 처리
+        function setImage(img, name = 'lineart') {
+            state.loaded = true;
+            state.baseName = name.replace(/\.[^/.]+$/, '') || 'lineart';
+
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+
+            // 전체 해상도 원본 보관 (다운로드용)
+            ui.fullSourceCanvas.width = w;
+            ui.fullSourceCanvas.height = h;
+            ui.fullSourceCanvas.getContext('2d').drawImage(img, 0, 0, w, h);
+
+            // 실시간 조작을 위한 적정 미리보기 크기 (최대 900px)
+            const maxDim = 900;
+            let pw = w;
+            let ph = h;
+            if (pw > maxDim || ph > maxDim) {
+                const ratio = Math.min(maxDim / pw, maxDim / ph);
+                pw = Math.round(pw * ratio);
+                ph = Math.round(ph * ratio);
+            }
+
+            ui.originalCanvas.width = pw;
+            ui.originalCanvas.height = ph;
+            ui.originalCanvas.getContext('2d').drawImage(img, 0, 0, pw, ph);
+
+            ui.emptyPrompt.classList.add('hidden');
+            ui.stageWrapper.classList.remove('hidden');
+            ui.btnResetPhoto.classList.remove('hidden');
+            ui.metaInfo.textContent = `${w} × ${h}px`;
+            ui.btnSavePng.disabled = false;
+            ui.btnSaveJpg.disabled = false;
+
+            updatePreview();
+            setTimeout(syncCompareOverlay, 20);
+        }
+
+        // 사진 지우기 / 초기화
+        function clearPhoto() {
+            state.loaded = false;
+            ui.photoInput.value = '';
+            ui.stageWrapper.classList.add('hidden');
+            ui.emptyPrompt.classList.remove('hidden');
+            ui.btnResetPhoto.classList.add('hidden');
+            ui.metaInfo.textContent = '사진을 불러오세요';
+            ui.btnSavePng.disabled = true;
+            ui.btnSaveJpg.disabled = true;
+        }
+
+        // 파일 읽기
+        function loadFile(file) {
+            if (!file || !file.type.startsWith('image/')) {
+                notify('이미지 파일만 선택할 수 있습니다.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    setImage(img, file.name);
+                    notify('사진을 불러왔습니다.');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 내장 샘플 이미지 생성 (외부 네트워크 없이 캔버스로 인물·사물·배경 구성)
+        function loadSample() {
+            const c = document.createElement('canvas');
+            c.width = 760;
+            c.height = 540;
+            const ctx = c.getContext('2d');
+
+            // 하늘과 언덕
+            ctx.fillStyle = '#dbeafe';
+            ctx.fillRect(0, 0, 760, 360);
+            ctx.fillStyle = '#dcfce7';
+            ctx.fillRect(0, 360, 760, 180);
+
+            // 언덕 곡선
+            ctx.fillStyle = '#86efac';
+            ctx.beginPath();
+            ctx.moveTo(0, 370);
+            ctx.quadraticCurveTo(220, 310, 440, 365);
+            ctx.quadraticCurveTo(610, 400, 760, 340);
+            ctx.lineTo(760, 540);
+            ctx.lineTo(0, 540);
+            ctx.closePath();
+            ctx.fill();
+
+            // 중앙 캐릭터(얼굴 + 모자 + 목도리)
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(380, 235, 76, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 모자
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.ellipse(380, 178, 92, 22, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(380, 168, 56, Math.PI, 0);
+            ctx.fill();
+
+            // 눈과 미소
+            ctx.fillStyle = '#18181b';
+            ctx.beginPath();
+            ctx.arc(352, 230, 6.5, 0, Math.PI * 2);
+            ctx.arc(408, 230, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#18181b';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(380, 250, 24, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+
+            // 옷과 목도리
+            ctx.fillStyle = '#3b82f6';
+            ctx.beginPath();
+            ctx.roundRect(295, 308, 170, 150, 28);
+            ctx.fill();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.roundRect(318, 298, 124, 34, 14);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.roundRect(402, 322, 28, 72, 10);
+            ctx.fill();
+
+            // 옆 화분
+            ctx.fillStyle = '#ea580c';
+            ctx.beginPath();
+            ctx.moveTo(555, 370);
+            ctx.lineTo(635, 370);
+            ctx.lineTo(622, 445);
+            ctx.lineTo(568, 445);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.arc(595, 335, 34, 0, Math.PI * 2);
+            ctx.arc(568, 352, 24, 0, Math.PI * 2);
+            ctx.arc(622, 352, 24, 0, Math.PI * 2);
+            ctx.fill();
+
+            const img = new Image();
+            img.onload = () => {
+                setImage(img, 'sample_portrait');
+                notify('샘플 사진을 불러왔습니다.');
+            };
+            img.src = c.toDataURL('image/png');
+        }
+
+        // 전체 해상도 다운로드
+        function exportImage(format) {
+            if (!state.loaded) return;
+            notify('원본 해상도로 저장 중...');
+
+            setTimeout(() => {
+                processToCanvas(ui.fullSourceCanvas, ui.fullExportCanvas);
+
+                const outCanvas = document.createElement('canvas');
+                outCanvas.width = ui.fullExportCanvas.width;
+                outCanvas.height = ui.fullExportCanvas.height;
+                const ctx = outCanvas.getContext('2d');
+
+                if (format === 'jpeg') {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+                }
+                ctx.drawImage(ui.fullExportCanvas, 0, 0);
+
+                const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+                const ext = format === 'png' ? 'png' : 'jpg';
+                const url = outCanvas.toDataURL(mime, 0.95);
+
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${state.baseName}_${state.style}.${ext}`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+
+                notify(`${ext.toUpperCase()} 파일을 다운로드했습니다.`);
+            }, 30);
+        }
+
+        // 이벤트 연결
+        ui.photoInput.addEventListener('change', (e) => {
+            if (e.target.files?.[0]) loadFile(e.target.files[0]);
+        });
+
+        ui.btnSample.addEventListener('click', loadSample);
+        ui.btnSampleInline.addEventListener('click', loadSample);
+        ui.btnResetPhoto.addEventListener('click', clearPhoto);
+
+        // 드래그 앤 드롭
+        ['dragenter', 'dragover'].forEach((ev) => {
+            ui.dropArea.addEventListener(ev, (e) => {
+                e.preventDefault();
+                ui.dropArea.classList.add('bg-zinc-100/90');
+            });
+        });
+        ['dragleave', 'drop'].forEach((ev) => {
+            ui.dropArea.addEventListener(ev, (e) => {
+                e.preventDefault();
+                ui.dropArea.classList.remove('bg-zinc-100/90');
+            });
+        });
+        ui.dropArea.addEventListener('drop', (e) => {
+            const f = e.dataTransfer?.files?.[0];
+            if (f) loadFile(f);
+        });
+
+        // 비교 / 단독 보기 탭
+        function setViewTab(mode) {
+            state.view = mode;
+            const isCompare = mode === 'compare';
+            ui.btnCompare.className = isCompare
+                ? 'view-tab px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-zinc-900 shadow-2xs transition'
+                : 'view-tab px-2.5 py-1 text-xs font-semibold rounded-md text-zinc-600 hover:text-zinc-900 transition';
+            ui.btnResultOnly.className = !isCompare
+                ? 'view-tab px-2.5 py-1 text-xs font-semibold rounded-md bg-white text-zinc-900 shadow-2xs transition'
+                : 'view-tab px-2.5 py-1 text-xs font-semibold rounded-md text-zinc-600 hover:text-zinc-900 transition';
+            syncCompareOverlay();
+        }
+        ui.btnCompare.addEventListener('click', () => setViewTab('compare'));
+        ui.btnResultOnly.addEventListener('click', () => setViewTab('result'));
+
+        // 비교 슬라이더 드래그
+        function updateSplitFromClientX(clientX) {
+            const rect = ui.stageWrapper.getBoundingClientRect();
+            if (!rect.width) return;
+            state.splitPos = Math.max(0.02, Math.min(0.98, (clientX - rect.left) / rect.width));
+            syncCompareOverlay();
+        }
+        ui.stageWrapper.addEventListener('mousedown', (e) => {
+            if (state.view !== 'compare') return;
+            state.dragging = true;
+            updateSplitFromClientX(e.clientX);
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (state.dragging) updateSplitFromClientX(e.clientX);
+        });
+        window.addEventListener('mouseup', () => {
+            state.dragging = false;
+        });
+        ui.stageWrapper.addEventListener('touchstart', (e) => {
+            if (state.view !== 'compare' || !e.touches[0]) return;
+            state.dragging = true;
+            updateSplitFromClientX(e.touches[0].clientX);
+        }, { passive: true });
+        window.addEventListener('touchmove', (e) => {
+            if (state.dragging && e.touches[0]) updateSplitFromClientX(e.touches[0].clientX);
+        }, { passive: true });
+        window.addEventListener('touchend', () => {
+            state.dragging = false;
+        });
+        window.addEventListener('resize', syncCompareOverlay);
+
+        // 스타일 카드 선택
+        ui.styleCards.forEach((card) => {
+            card.addEventListener('click', () => {
+                ui.styleCards.forEach((c) => {
+                    c.className = 'style-card p-2.5 rounded-xl border border-zinc-200 hover:border-zinc-300 bg-white text-left transition';
+                });
+                card.className = 'style-card active p-2.5 rounded-xl border-2 border-zinc-900 bg-zinc-50 text-left transition';
+                state.style = card.dataset.style;
+                updatePreview();
+            });
+        });
+
+        // 슬라이더 입력
+        ui.sliderWeight.addEventListener('input', (e) => {
+            state.weight = parseFloat(e.target.value);
+            ui.labelWeight.textContent = state.weight.toFixed(1);
+            updatePreview();
+        });
+        ui.sliderDetail.addEventListener('input', (e) => {
+            state.detail = parseInt(e.target.value, 10);
+            ui.labelDetail.textContent = `${state.detail}%`;
+            updatePreview();
+        });
+        ui.sliderDarkness.addEventListener('input', (e) => {
+            state.darkness = parseInt(e.target.value, 10);
+            ui.labelDarkness.textContent = `${state.darkness}%`;
+            updatePreview();
+        });
+
+        // 배경 투명화 토글
+        ui.toggleTransparent.addEventListener('change', (e) => {
+            state.transparent = e.target.checked;
+            updatePreview();
+        });
+
+        // 값 초기화
+        ui.btnResetValues.addEventListener('click', () => {
+            state.weight = 1.5;
+            state.detail = 55;
+            state.darkness = 65;
+            state.transparent = false;
+
+            ui.sliderWeight.value = '1.5';
+            ui.sliderDetail.value = '55';
+            ui.sliderDarkness.value = '65';
+            ui.toggleTransparent.checked = false;
+
+            ui.labelWeight.textContent = '1.5';
+            ui.labelDetail.textContent = '55%';
+            ui.labelDarkness.textContent = '65%';
+
+            updatePreview();
+            notify('조절 값을 기본값으로 되돌렸습니다.');
+        });
+
+        // 다운로드 버튼
+        ui.btnSavePng.addEventListener('click', () => exportImage('png'));
+        ui.btnSaveJpg.addEventListener('click', () => exportImage('jpeg'));
+    </script>
+</body>
+</html>
